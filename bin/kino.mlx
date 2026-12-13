@@ -557,4 +557,8 @@ let () =
         Cast.create ~net:(Eio.Stdenv.net env) ~mono_clock
           ~fs:(Eio.Stdenv.fs env)
       in
-      kino ~player:(Player.create ~sw) ~mono_clock ~cast)
+      let player = Player.create ~sw in
+      (* Stopped with the window, while the Media Kit its sound plays on is
+         still there: the switch ends only after it is gone. *)
+      R.on_cleanup (fun () -> Player.stop player);
+      kino ~player ~mono_clock ~cast)

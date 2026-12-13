@@ -50,13 +50,21 @@ class Film : public std::enable_shared_from_this<Film> {
 
   // Its threads keep it until they are done.
   void Start() {
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      started_ = true;
+    }
     std::thread([self = shared_from_this()] { self->Run(); }).detach();
   }
 
-  void Stop() {
-    std::lock_guard<std::mutex> guard(lock_);
+  // Stops it, and waits until its sound has stopped too: a sound player still
+  // running as the program ends outlives the Media Kit it runs on, and
+  // crashes the program.
+  void Finish() {
+    std::unique_lock<std::mutex> held(lock_);
     stopped_ = true;
     changed_.notify_all();
+    changed_.wait(held, [&] { return done_ || !started_; });
   }
 
   void Pause(bool paused) {
@@ -180,6 +188,13 @@ class Film : public std::enable_shared_from_this<Film> {
   }
 
   void Run() {
+    Play();
+    std::lock_guard<std::mutex> guard(lock_);
+    done_ = true;
+    changed_.notify_all();
+  }
+
+  void Play() {
     Say(kOpening);
     entry_ref ref;
     if (get_ref_for_path(path_.c_str(), &ref) != B_OK) {
@@ -455,6 +470,7 @@ class Film : public std::enable_shared_from_this<Film> {
   std::condition_variable changed_;
   // Under the lock.
   bool stopped_ = false, paused_ = false;
+  bool started_ = false, done_ = false;
   State state_ = kOpening;
   std::string why_;
   bigtime_t duration_ = 0;

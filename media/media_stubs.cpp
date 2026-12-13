@@ -7,6 +7,7 @@ extern "C" {
 #include <caml/alloc.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
+#include <caml/signals.h>
 }
 
 namespace {
@@ -20,6 +21,15 @@ Player* of(value handle) { return reinterpret_cast<Player*>(Nativeint_val(handle
 
 std::string text_of(value text) { return std::string(String_val(text), caml_string_length(text)); }
 
+// The film there was, stopped and done with, so that two never play at once.
+void finish(Player* player) {
+  std::shared_ptr<Film> film = std::move(player->film);
+  if (film == nullptr) return;
+  caml_enter_blocking_section();
+  film->Finish();
+  caml_leave_blocking_section();
+}
+
 }  // namespace
 
 extern "C" {
@@ -31,16 +41,15 @@ value kino_player_create(value fd) {
 
 value kino_player_open(value handle, value path) {
   Player* player = of(handle);
-  if (player->film != nullptr) player->film->Stop();
-  player->film = std::make_shared<Film>(player->screen, text_of(path));
+  std::string film = text_of(path);
+  finish(player);
+  player->film = std::make_shared<Film>(player->screen, film);
   player->film->Start();
   return Val_unit;
 }
 
 value kino_player_stop(value handle) {
-  Player* player = of(handle);
-  if (player->film != nullptr) player->film->Stop();
-  player->film = nullptr;
+  finish(of(handle));
   return Val_unit;
 }
 
