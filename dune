@@ -1,0 +1,7 @@
+; The shared warning set. 4: dependency variants end in a catch-all;
+; 40, 41, 42, 44, 45, 48, 67, 70: repository-wide choices.
+
+(env
+ (_
+  (flags
+   (:standard -w +a-4-40-41-42-44-45-48-67-70))))

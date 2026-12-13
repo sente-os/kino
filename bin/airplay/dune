@@ -1,0 +1,13 @@
+(executable
+ (name airplay)
+ (libraries
+  airplay
+  share
+  eio
+  eio_main
+  ipaddr
+  mtime
+  ptime
+  ptime.clock.os
+  mirage-crypto-rng
+  mirage-crypto-rng.unix))

@@ -1,0 +1,17 @@
+(executable
+ (name kino)
+ (libraries
+  guitype
+  media
+  airplay
+  share
+  eio
+  eio_main
+  eio.unix
+  mtime
+  ptime
+  ptime.clock.os
+  mirage-crypto-rng.unix
+  ipaddr)
+ (preprocess
+  (pps ppx_guitype)))

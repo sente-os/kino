@@ -1,0 +1,3 @@
+(library
+ (name share)
+ (libraries eio optint cstruct fmt ipaddr))
