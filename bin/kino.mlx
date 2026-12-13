@@ -547,7 +547,7 @@ let () =
     ~about:
       {
         name = "Kino";
-        version = "0.1";
+        version = "0.1.0";
         description = "Plays films, here or on an Apple TV.";
         maker = "Sente";
         since = 2026;

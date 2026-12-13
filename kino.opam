@@ -5,11 +5,13 @@ synopsis:
 maintainer: ["Sente"]
 authors: ["Sente"]
 license: "MIT"
+homepage: "https://github.com/sente-os/kino"
+bug-reports: "https://github.com/sente-os/kino/issues"
 depends: [
   "dune" {>= "3.19"}
   "ocaml" {>= "5.5"}
-  "guitype" {>= "0.4.1" & < "0.5.0"}
-  "ppx_guitype" {>= "0.4.1" & < "0.5.0"}
+  "guitype" {>= "0.5.0" & < "0.6.0"}
+  "ppx_guitype" {>= "0.5.0" & < "0.6.0"}
   "mlx" {>= "0.12"}
   "eio" {>= "1.5"}
   "eio_main" {>= "1.5"}
@@ -25,6 +27,7 @@ depends: [
   "mirage-crypto-ec" {>= "2.0"}
   "mirage-crypto-rng" {>= "2.0"}
   "alcotest" {with-test & >= "1.9.1"}
+  "qcheck-core" {with-test & >= "0.91"}
   "qcheck-alcotest" {with-test & >= "0.91"}
   "ocaml-lsp-server" {with-dev-setup & >= "1.25.0"}
   "ocamlmerlin-mlx" {with-dev-setup & >= "0.12"}
@@ -47,4 +50,5 @@ build: [
     "@doc" {with-doc}
   ]
 ]
+dev-repo: "git+https://github.com/sente-os/kino.git"
 x-maintenance-intent: ["(latest)"]

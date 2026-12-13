@@ -11,6 +11,9 @@
 
 (license MIT)
 
+(source
+ (github sente-os/kino))
+
 ; A view is written in mlx, OCaml with tags (opam's mlx), which ppx_guitype
 ; turns into calls on guitype's components.
 
@@ -71,6 +74,10 @@
    (and
     :with-test
     (>= 1.9.1)))
+  (qcheck-core
+   (and
+    :with-test
+    (>= 0.91)))
   (qcheck-alcotest
    (and
     :with-test
