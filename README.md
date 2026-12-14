@@ -8,6 +8,11 @@ in the window or on the full screen. Its controls float over the picture
 and fade while it plays, or sit under it, as MediaPlayer's do, when View is
 set to Classic.
 
+Tracks… in the Playback menu, or the speech bubble on the controls,
+chooses the film's sound and picture, where it has more than one, and its
+subtitles: those inside it, in a Matroska or MP4 file, or a SubRip, WebVTT
+or ASS file beside it, named as the film is, such as `Film.en.srt`.
+
 With an Apple TV on the same network, AirPlay… in the Playback menu plays
 the film there, from where it was, and the window becomes its remote. The
 first time, the Apple TV shows a PIN to type in.

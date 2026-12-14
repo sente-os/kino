@@ -13,10 +13,11 @@ type t = {
   full : bool;
   casting : bool;
   airplay : bool;  (** A device answers that plays it. *)
+  tracks : bool;  (** It has another track, or subtitles, to choose. *)
 }
 
 (* A press elsewhere on the bar is the pointer's: on a track it moves it. *)
-type control = Toggle | Back | Forward | Mute | Cast | Full_screen
+type control = Toggle | Back | Forward | Mute | Tracks | Cast | Full_screen
 type track = Film | Sound
 
 let rgb red green blue : Drawing.color = Rgb (Color.rgb ~red ~green ~blue)
@@ -180,6 +181,33 @@ let airplay ink ~x ~y ~size =
          ]);
   ]
 
+(* A speech bubble, two lines of words in it, as a film's subtitles are. *)
+let bubble ink ~x ~y ~size =
+  let w = size *. 1.3 and h = size *. 0.95 in
+  let left = x -. (w /. 2.) and top = y -. (h *. 0.6) in
+  let frame : Drawing.rect =
+    { left; top; right = left +. w; bottom = top +. h }
+  in
+  let line ~y ~from ~until =
+    Drawing.stroke ink ~width:1.5
+      [
+        Move_to { x = left +. (w *. from); y };
+        Line_to { x = left +. (w *. until); y };
+      ]
+  in
+  [
+    Drawing.stroke ink ~width:1.5 (Drawing.rounded ~radius:(size *. 0.2) frame);
+    Drawing.fill ink
+      (polygon
+         [
+           (left +. (w *. 0.22), frame.bottom -. 0.75);
+           (left +. (w *. 0.48), frame.bottom -. 0.75);
+           (left +. (w *. 0.2), frame.bottom +. (h *. 0.38));
+         ]);
+    line ~y:(top +. (h *. 0.38)) ~from:0.24 ~until:0.76;
+    line ~y:(top +. (h *. 0.66)) ~from:0.24 ~until:0.62;
+  ]
+
 (* Four corners, pointing out to fill the screen or in to leave it. *)
 let corners ink ~x ~y ~size ~full =
   let half = size /. 2. and arm = size *. 0.36 in
@@ -229,6 +257,8 @@ let draw ({ em; _ } as size : Drawing.size) b =
   in
   let full_x = frame.right -. (1.7 *. em)
   and cast_x = frame.right -. (4.1 *. em) in
+  let casts = b.airplay || b.casting in
+  let tracks_x = if casts then frame.right -. (6.5 *. em) else cast_x in
   let back_x = middle -. (2.8 *. em) and forward_x = middle +. (2.8 *. em) in
   let radius = Float.round (em *. 0.7) in
   List.concat
@@ -256,11 +286,12 @@ let draw ({ em; _ } as size : Drawing.size) b =
              ~y:upper ~size:big ~forward:true;
          ]);
       double white ~x:forward_x ~y:upper ~size:small ~forward:true;
-      (if b.airplay || b.casting then
+      (if casts then
          airplay
            (if b.casting then lit else white)
            ~x:cast_x ~y:upper ~size:small
        else []);
+      (if b.tracks then bubble white ~x:tracks_x ~y:upper ~size:small else []);
       corners white ~x:full_x ~y:upper ~size:small ~full:b.full;
       [
         Drawing.text ~align:Left dim ~size:(em *. 0.9)
@@ -287,7 +318,10 @@ let draw ({ em; _ } as size : Drawing.size) b =
         Drawing.area (around ~x:forward_x ~y:upper ~em ~wide:2.2) Forward;
         Drawing.area (around ~x:full_x ~y:upper ~em ~wide:2.) Full_screen;
       ];
-      (if b.airplay || b.casting then
+      (if casts then
          [ Drawing.area (around ~x:cast_x ~y:upper ~em ~wide:2.) Cast ]
+       else []);
+      (if b.tracks then
+         [ Drawing.area (around ~x:tracks_x ~y:upper ~em ~wide:2.) Tracks ]
        else []);
     ]

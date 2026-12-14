@@ -21,6 +21,22 @@ external state_ : handle -> int * string * bool * int * int
 
 external take_ : handle -> picture option = "kino_player_take"
 
+external tracks_ : handle -> (int * bool * string * string) array * int * int
+  = "kino_player_tracks"
+
+external choose_ : handle -> bool -> int -> unit = "kino_player_choose"
+
+type kind = Video | Audio
+
+type track = {
+  number : int;
+  kind : kind;
+  language : string option;
+  title : string option;
+}
+
+type tracks = { all : track list; video : track option; audio : track option }
+
 type t = {
   handle : handle;
   happened : Eio.Condition.t;
@@ -75,6 +91,38 @@ let open_file t path =
 let stop t =
   stop_ t.handle;
   changed t
+
+let tracks t =
+  let found, video, audio = tracks_ t.handle in
+  let said s = if String.equal s "" then None else Some s in
+  let all =
+    Array.to_list
+      (Array.map
+         (fun (number, is_video, language, title) ->
+           {
+             number;
+             kind = (if is_video then Video else Audio);
+             language = said language;
+             title = said title;
+           })
+         found)
+  in
+  let played kind number =
+    List.find_opt
+      (fun (track : track) ->
+        track.number = number
+        &&
+        match (track.kind, kind) with
+        | Video, Video | Audio, Audio -> true
+        | Video, Audio | Audio, Video -> false)
+      all
+  in
+  { all; video = played Video video; audio = played Audio audio }
+
+let choose t (track : track) =
+  choose_ t.handle
+    (match track.kind with Video -> true | Audio -> false)
+    track.number
 
 let pause t paused = pause_ t.handle paused
 let seek t span = seek_ t.handle (us_of_span span)

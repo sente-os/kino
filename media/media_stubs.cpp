@@ -1,3 +1,6 @@
+#include <Language.h>
+#include <String.h>
+
 #include <memory>
 #include <string>
 
@@ -94,6 +97,53 @@ value kino_player_state(value handle) {
   Field(found, 3) = Val_long(position);
   Field(found, 4) = Val_long(duration);
   CAMLreturn(found);
+}
+
+// The tracks, each its number, whether it is a picture's, and its language
+// and title, empty where it has none; then the numbers of those played, -1
+// for none.
+value kino_player_tracks(value handle) {
+  CAMLparam1(handle);
+  CAMLlocal4(found, list, track, text);
+  Player* player = of(handle);
+  std::vector<TrackInfo> tracks;
+  int32 video = -1, audio = -1;
+  if (player->film != nullptr) tracks = player->film->Tracks(&video, &audio);
+  list = caml_alloc(tracks.size(), 0);
+  for (size_t i = 0; i < tracks.size(); i++) {
+    track = caml_alloc(4, 0);
+    Store_field(track, 0, Val_int(tracks[i].number));
+    Store_field(track, 1, Val_bool(tracks[i].video));
+    text = caml_copy_string(tracks[i].language.c_str());
+    Store_field(track, 2, text);
+    text = caml_copy_string(tracks[i].title.c_str());
+    Store_field(track, 3, text);
+    Store_field(list, i, track);
+  }
+  found = caml_alloc_tuple(3);
+  Store_field(found, 0, list);
+  Store_field(found, 1, Val_int(video));
+  Store_field(found, 2, Val_int(audio));
+  CAMLreturn(found);
+}
+
+value kino_player_choose(value handle, value video, value number) {
+  Player* player = of(handle);
+  if (player->film != nullptr) player->film->Choose(Bool_val(video), Int_val(number));
+  return Val_unit;
+}
+
+// The language's name, in the person's own, as the Locale Kit gives it; empty
+// where it knows none.
+value kino_language_name(value code) {
+  CAMLparam1(code);
+  std::string asked = text_of(code);
+  BLanguage language;
+  BString name;
+  if (language.SetTo(asked.c_str()) != B_OK || language.GetName(name) != B_OK ||
+      name == asked.c_str())
+    name = "";
+  CAMLreturn(caml_copy_string(name.String()));
 }
 
 value kino_player_take(value handle) {

@@ -7,6 +7,7 @@
 #include <Entry.h>
 #include <MediaFile.h>
 #include <MediaTrack.h>
+#include <Message.h>
 #include <OS.h>
 #include <SoundPlayer.h>
 #include <string.h>
@@ -27,6 +28,13 @@ struct Picture {
 };
 
 enum State { kIdle, kOpening, kPlaying, kEnded, kFailed };
+
+// A track of the file's pictures or sound, by its number in the file.
+struct TrackInfo {
+  int32 number = -1;
+  bool video = false;
+  std::string language, title;  // as the file says, or empty
+};
 
 // What every film of a program shares.
 struct Screen {
@@ -111,6 +119,33 @@ class Film : public std::enable_shared_from_this<Film> {
     return duration_;
   }
 
+  // Its tracks, known once it plays, and those played.
+  std::vector<TrackInfo> Tracks(int32* video, int32* audio) {
+    std::lock_guard<std::mutex> guard(lock_);
+    *video = want_video_;
+    *audio = want_audio_;
+    return tracks_;
+  }
+
+  // Plays the track of this number in place of the one of its kind, from
+  // where the film is, as a seek there does.
+  void Choose(bool video, int32 number) {
+    {
+      std::lock_guard<std::mutex> guard(lock_);
+      int32& wanted = video ? want_video_ : want_audio_;
+      if (wanted == number) return;
+      bool known = false;
+      for (const TrackInfo& track : tracks_)
+        known = known || (track.number == number && track.video == video);
+      if (!known) return;
+      wanted = number;
+      if (begun_ && playing_ == generation_) seek_to_ = std::max((bigtime_t)0, Clock());
+      generation_++;
+      changed_.notify_all();
+    }
+    screen_->Wake();
+  }
+
   // Where the film is, in microseconds from its start.
   bigtime_t Position() {
     std::lock_guard<std::mutex> guard(lock_);
@@ -159,32 +194,59 @@ class Film : public std::enable_shared_from_this<Film> {
   // Under the lock: whether the work of [generation] is to end.
   bool Gone(int generation) const { return stopped_ || generation != generation_; }
 
-  static BMediaTrack* Track(BMediaFile& file, media_format* format, media_type type) {
+  // The file's track of this number, decoded as [type] is played, or nullptr.
+  // Not released, as it is the file's one of that number, maybe in use.
+  static BMediaTrack* Open(BMediaFile& file, int32 number, media_format* format,
+                           media_type type) {
+    if (number < 0) return nullptr;
+    BMediaTrack* track = file.TrackAt(number);
+    if (track == nullptr || track->InitCheck() != B_OK) return nullptr;
+    format->Clear();
+    format->type = type;
+    if (type == B_MEDIA_RAW_VIDEO) {
+      format->u.raw_video = media_raw_video_format::wildcard;
+      format->u.raw_video.display.format = B_RGB32;
+    } else {
+      format->u.raw_audio = media_raw_audio_format::wildcard;
+      format->u.raw_audio.format = media_raw_audio_format::B_AUDIO_FLOAT;
+    }
+    if (track->DecodedFormat(format) == B_OK && format->type == type) return track;
+    return nullptr;
+  }
+
+  // The tracks of pictures and sound that can be played, in the file's order.
+  // A video track of one frame is a cover's picture, as Matroska attaches
+  // one, and no film.
+  static std::vector<TrackInfo> List(BMediaFile& file) {
+    std::vector<TrackInfo> found;
     for (int32 i = 0; i < file.CountTracks(); i++) {
       BMediaTrack* track = file.TrackAt(i);
-      if (track == nullptr) continue;
-      media_format encoded;
+      if (track == nullptr || track->InitCheck() != B_OK) continue;
+      media_format encoded, decoded;
       encoded.Clear();
-      bool wanted = track->InitCheck() == B_OK && track->EncodedFormat(&encoded) == B_OK;
-      if (type == B_MEDIA_RAW_VIDEO)
-        wanted = wanted && encoded.IsVideo();
-      else
-        wanted = wanted && encoded.IsAudio();
-      if (wanted) {
-        format->Clear();
-        format->type = type;
-        if (type == B_MEDIA_RAW_VIDEO) {
-          format->u.raw_video = media_raw_video_format::wildcard;
-          format->u.raw_video.display.format = B_RGB32;
-        } else {
-          format->u.raw_audio = media_raw_audio_format::wildcard;
-          format->u.raw_audio.format = media_raw_audio_format::B_AUDIO_FLOAT;
-        }
-        if (track->DecodedFormat(format) == B_OK && format->type == type) return track;
+      if (track->EncodedFormat(&encoded) != B_OK) continue;
+      TrackInfo info;
+      info.number = i;
+      info.video = encoded.IsVideo();
+      if (info.video && track->CountFrames() <= 1) continue;
+      if (!info.video && !encoded.IsAudio()) continue;
+      if (Open(file, i, &decoded, info.video ? B_MEDIA_RAW_VIDEO : B_MEDIA_RAW_AUDIO) == nullptr)
+        continue;
+      BMessage about;
+      const char* text = nullptr;
+      if (track->GetMetaData(&about) == B_OK) {
+        if (about.FindString("language", &text) == B_OK) info.language = text;
+        if (about.FindString("title", &text) == B_OK) info.title = text;
       }
-      // Not released, as it is the file's one of that number, maybe in use.
+      found.push_back(info);
     }
-    return nullptr;
+    return found;
+  }
+
+  static int32 First(const std::vector<TrackInfo>& tracks, bool video) {
+    for (const TrackInfo& track : tracks)
+      if (track.video == video) return track.number;
+    return -1;
   }
 
   void Run() {
@@ -202,13 +264,12 @@ class Film : public std::enable_shared_from_this<Film> {
       return;
     }
     BMediaFile file(&ref);
-    BMediaTrack* video = nullptr;
-    BMediaTrack* audio = nullptr;
+    std::vector<TrackInfo> tracks;
+    if (file.InitCheck() == B_OK) tracks = List(file);
+    int32 video_number = First(tracks, true), audio_number = First(tracks, false);
     media_format pictures, sounds;
-    if (file.InitCheck() == B_OK) {
-      video = Track(file, &pictures, B_MEDIA_RAW_VIDEO);
-      audio = Track(file, &sounds, B_MEDIA_RAW_AUDIO);
-    }
+    BMediaTrack* video = Open(file, video_number, &pictures, B_MEDIA_RAW_VIDEO);
+    BMediaTrack* audio = Open(file, audio_number, &sounds, B_MEDIA_RAW_AUDIO);
     if (video == nullptr && audio == nullptr) {
       Say(kFailed, "This computer cannot play it.");
       return;
@@ -217,6 +278,9 @@ class Film : public std::enable_shared_from_this<Film> {
       std::lock_guard<std::mutex> guard(lock_);
       duration_ = std::max(video != nullptr ? video->Duration() : 0,
                            audio != nullptr ? audio->Duration() : 0);
+      tracks_ = tracks;
+      want_video_ = video_number;
+      want_audio_ = audio_number;
     }
     bool heard = audio != nullptr && Listen(sounds.u.raw_audio);
     {
@@ -249,8 +313,9 @@ class Film : public std::enable_shared_from_this<Film> {
         changed_.wait(held, [&] { return stopped_ || generation != generation_; });
         if (stopped_) break;
       }
-      // Sought: everything from the new place on.
+      // Sought, or another track chosen: everything from the new place on.
       bigtime_t to = seek_to_;
+      int32 want_video = want_video_, want_audio = want_audio_;
       ring_start_ = ring_count_ = 0;
       upto_ = 0;
       waiting_ = true;
@@ -258,6 +323,21 @@ class Film : public std::enable_shared_from_this<Film> {
       base_ = to;
       from_ = to;
       held.unlock();
+      if (want_video != video_number) {
+        video_number = want_video;
+        video = Open(file, video_number, &pictures, B_MEDIA_RAW_VIDEO);
+      }
+      if (want_audio != audio_number) {
+        // The sound of another track may be at another rate, played by a
+        // player of its own.
+        if (player_ != nullptr) player_->Stop();
+        player_.reset();
+        audio_number = want_audio;
+        audio = Open(file, audio_number, &sounds, B_MEDIA_RAW_AUDIO);
+        heard = audio != nullptr && Listen(sounds.u.raw_audio);
+        std::lock_guard<std::mutex> guard(lock_);
+        sounds_ = heard;
+      }
       bigtime_t found = to;
       if (video != nullptr) video->SeekToTime(&found, B_MEDIA_SEEK_CLOSEST_BACKWARD);
       bigtime_t sound_at = found;
@@ -474,7 +554,9 @@ class Film : public std::enable_shared_from_this<Film> {
   State state_ = kOpening;
   std::string why_;
   bigtime_t duration_ = 0;
-  int generation_ = 0;     // one more at each seek
+  std::vector<TrackInfo> tracks_;
+  int32 want_video_ = -1, want_audio_ = -1;  // the tracks chosen, by number
+  int generation_ = 0;     // one more at each seek or choice
   bigtime_t seek_to_ = 0;  // where the last seek was to
   int playing_ = -1;       // the generation that plays
   bigtime_t from_ = 0;     // where what plays now was sent

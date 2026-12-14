@@ -25,11 +25,15 @@ airplay/       AirPlay, without a window: devices found by multicast DNS,
 share/         a film served over HTTP, by byte ranges, to the device that
                plays it
 films/         what is kept of the films seen, without the system
-bin/           the program: its window, its bar and classic controls, and
-               AirPlay's part in it (cast.ml)
+subtitles/     subtitles, read in OCaml, as the Media Kit leaves them out:
+               from a film's Matroska or MP4 file, or from SubRip, WebVTT
+               and ASS files beside it
+bin/           the program: its window, its bar and classic controls, its
+               Tracks window and subtitles (subtitle.ml), and AirPlay's part
+               in it (cast.ml)
 bin/airplay/   airplay, a terminal program: find, pair and play, as the
                window does
-test/          tests of airplay/ and films/, the pairing's against values
+test/          tests of airplay/, films/ and subtitles/, the pairing's against values
                worked out apart, in Python (vectors.ml)
 package/       its package's recipe, for air/OS and Haiku
 ```
@@ -37,7 +41,8 @@ package/       its package's recipe, for air/OS and Haiku
 ## Rules
 
 - Pictures and sound are decoded by the Media Kit alone, and pictures kept
-  in time by the sound.
+  in time by the sound. Subtitles are text, read in OCaml, as Haiku's
+  FFmpeg reader gives none.
 - On an Apple TV nothing is decoded here: the device fetches the film from
   this computer (`share/`), and the window is its remote.
 - Only a device whose features say it plays video from a URL is offered.

@@ -3,6 +3,8 @@
  (libraries
   guitype
   media
+  subtitles
+  unix
   airplay
   share
   eio

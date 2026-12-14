@@ -34,6 +34,32 @@ type progress = {
 
 val progress : t -> progress
 
+type kind = Video | Audio
+
+type track = {
+  number : int;  (** Its number in the file. *)
+  kind : kind;
+  language : string option;
+      (** As the file writes it: an ISO 639-2 code, such as [eng], or a BCP 47
+          tag, such as [pt-BR]. *)
+  title : string option;  (** Such as [Commentary]. *)
+}
+
+type tracks = {
+  all : track list;
+      (** Those that can be played, in the file's order. A cover's picture,
+          which a file may hold as a track of one frame, is none. *)
+  video : track option;  (** That played. *)
+  audio : track option;
+}
+
+val tracks : t -> tracks
+(** The film's, known once it plays: none before. *)
+
+val choose : t -> track -> unit
+(** Plays the track in place of the one of its kind, from where the film is. One
+    not of the film's {!tracks} is not played. *)
+
 type picture = {
   width : int;
   height : int;

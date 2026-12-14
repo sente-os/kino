@@ -15,3 +15,12 @@ NOT_HERE(kino_player_seek)
 NOT_HERE(kino_player_volume)
 NOT_HERE(kino_player_state)
 NOT_HERE(kino_player_take)
+NOT_HERE(kino_player_tracks)
+NOT_HERE(kino_language_name)
+
+value kino_player_choose(value handle, value video, value number) {
+  (void)handle;
+  (void)video;
+  (void)number;
+  caml_failwith("kino_player_choose: only on Haiku");
+}
