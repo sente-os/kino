@@ -623,7 +623,8 @@ let kino ~player ~mono_clock ~cast =
     in
     <Column margin=Small>
       <Row>
-        <Media_buttons state=(state ()) previous=false next=false on_press=press
+        <Media_buttons
+          state=(state ()) buttons=[ Play_pause; Stop ] on_press=press
         />
         <Slider
           enabled=(has_controls ()) value=(place ()) on_change=seek_fraction
