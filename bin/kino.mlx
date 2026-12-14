@@ -3,6 +3,9 @@ module R = Reactive
 module Player = Media.Player
 
 let signature = "application/x-vnd.sente-kino"
+let src = Logs.Src.create "kino" ~doc:"Kino, the program"
+
+module L = (val Logs.src_log src : Logs.LOG)
 
 (* How long the bar stays after the pointer stops, as Games' does. *)
 let bar_time = Mtime.Span.(2500 * ms)
@@ -249,7 +252,9 @@ let kino ~player ~mono_clock ~cast =
     match keep_classic on with
     | Ok () -> ()
     | Error (`Setting _ as e) ->
-        prerr_endline ("Kino: " ^ Setting.error_to_string e)
+        L.warn (fun m ->
+            m "Kino could not keep its classic interface: %s"
+              (Setting.error_to_string e))
   in
   (* The bar floats over the picture unless the classic interface is chosen,
      whose controls are under it; on the full screen, it always floats. *)
@@ -540,6 +545,7 @@ let kino ~player ~mono_clock ~cast =
   Window.while_ asking_pin (fun () -> pin_window cast)
 
 let () =
+  Log.setup ();
   Eio_main.run @@ fun env ->
   Eio.Switch.run @@ fun sw ->
   let mono_clock = Eio.Stdenv.mono_clock env in
