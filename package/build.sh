@@ -3,6 +3,7 @@ NAME=kino VERSION=0.1.0 REVISION=1
 SUMMARY="Kino, a film player"
 DESCRIPTION="Plays films and video with the system's Media Kit, in a window \
 or on the full screen, and sends them to an Apple TV over AirPlay."
+CATEGORIES="video"
 LICENSE="MIT" COPYRIGHT="2026 Sente"
 HOMEPAGE="https://getsente.io"
 . "$(dirname "$0")/../lib.sh"
