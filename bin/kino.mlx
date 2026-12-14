@@ -91,74 +91,14 @@ let subtitle_choices (found : Subtitle.found option) =
          (titled ~language:c.language ~title:c.name ~otherwise, Some c))
        choices
 
-(* The film's tracks of pictures and sound, and its subtitles, each a pop-up
-   menu, as MediaPlayer's Track and Subtitles menus offer them. Made for the
-   film that plays when it opens. *)
-let tracks_window ~tracks ~choose ~found ~subtitle ~choose_subtitle ~close =
-  let named kind =
-    List.mapi
-      (fun i (t : Player.track) ->
-        ( titled ~language:t.language ~title:t.title
-            ~otherwise:(Printf.sprintf "Track %d" (i + 1)),
-          t ))
-      (of_kind kind (tracks ()))
-  in
-  let played (which : Player.track option) (t : Player.track) =
-    Option.fold ~none:false
-      ~some:(fun (p : Player.track) -> p.number = t.number)
-      which
-  in
-  let is_subtitle (c : Subtitle.choice option) =
-    match (c, subtitle ()) with
-    | None, None -> true
-    | Some c, Some s -> c == s
-    | Some _, None | None, Some _ -> false
-  in
-  let shortcuts = [ (Key.Escape, close) ] in
-  let pictures = List.length (of_kind Video (R.untrack tracks)) > 1 in
-  <Window title="Tracks" resizable=false shortcuts on_close=close>
-    (if pictures then
-       <Form>
-         <Form.Field label="Video:">
-           <Choice
-             choices=(named Video)
-             chosen=(played (tracks ()).video)
-             on_choose=choose
-           />
-         </Form.Field>
-         <Form.Field label="Audio:">
-           <Choice
-             choices=(named Audio)
-             chosen=(played (tracks ()).audio)
-             on_choose=choose
-           />
-         </Form.Field>
-         <Form.Field label="Subtitles:">
-           <Choice
-             choices=(subtitle_choices (found ()))
-             chosen=is_subtitle
-             on_choose=choose_subtitle
-           />
-         </Form.Field>
-       </Form>
-     else
-       <Form>
-         <Form.Field label="Audio:">
-           <Choice
-             choices=(named Audio)
-             chosen=(played (tracks ()).audio)
-             on_choose=choose
-           />
-         </Form.Field>
-         <Form.Field label="Subtitles:">
-           <Choice
-             choices=(subtitle_choices (found ()))
-             chosen=is_subtitle
-             on_choose=choose_subtitle
-           />
-         </Form.Field>
-       </Form>)
-  </Window>
+(* The film's tracks of a kind, each named as {!titled} says. *)
+let named kind tracks =
+  List.mapi
+    (fun i (t : Player.track) ->
+      ( titled ~language:t.language ~title:t.title
+          ~otherwise:(Printf.sprintf "Track %d" (i + 1)),
+        t ))
+    (of_kind kind tracks)
 
 let kino ~player ~mono_clock ~cast =
   let film, set_film = R.create_signal None in
@@ -180,9 +120,6 @@ let kino ~player ~mono_clock ~cast =
     R.create_signal ~equals:( == ) Subtitles.Cues.empty
   in
   let said, set_said = R.create_signal ~equals:(List.equal ( == )) [] in
-  let tracks_shown, set_tracks_shown =
-    R.create_signal ~equals:Bool.equal false
-  in
   let say position =
     R.set set_said
       (Subtitles.Cues.at (R.untrack (fun () -> R.get cues_read)) position)
@@ -273,8 +210,7 @@ let kino ~player ~mono_clock ~cast =
         R.set set_stopped false;
         R.set set_film (Some path);
         R.set set_picture None;
-        R.set set_found None;
-        R.set set_tracks_shown false);
+        R.set set_found None);
     read_subtitles None;
     Player.open_file player path;
     R.set set_tracks (Player.tracks player);
@@ -453,17 +389,34 @@ let kino ~player ~mono_clock ~cast =
   let has_airplay () = not (List.is_empty (Cast.devices cast)) in
   (* Something to choose, here: an AirPlay device plays the tracks it
      chooses itself, and shows no subtitles of ours. *)
-  let has_tracks () =
-    let t = R.get tracks in
-    has_controls ()
-    && (not (Cast.is_on cast))
-    && (List.length (of_kind Video t) > 1
-       || List.length (of_kind Audio t) > 1
-       || Option.fold ~none:false
-            ~some:(fun (f : Subtitle.found) -> not (List.is_empty f.choices))
-            (R.get found))
+  (* An AirPlay device plays the tracks it chooses itself, and shows no
+     subtitles of ours. *)
+  let choosing () = has_controls () && not (Cast.is_on cast) in
+  let has_subtitles () =
+    Option.fold ~none:false
+      ~some:(fun (f : Subtitle.found) -> not (List.is_empty f.choices))
+      (R.get found)
   in
-  let show_tracks () = R.set set_tracks_shown true in
+  let is_subtitle (c : Subtitle.choice option) =
+    match (c, R.get subtitle) with
+    | None, None -> true
+    | Some c, Some s -> c == s
+    | Some _, None | None, Some _ -> false
+  in
+  let played (which : Player.track option) (t : Player.track) =
+    Option.fold ~none:false
+      ~some:(fun (p : Player.track) -> p.number = t.number)
+      which
+  in
+  (* Over the picture, where the menu bar may not be, as on the full screen. *)
+  let ask_subtitles () =
+    App.fork (fun () ->
+        match
+          Dialog.menu [ subtitle_choices (R.untrack (fun () -> R.get found)) ]
+        with
+        | None -> ()
+        | Some choice -> read_subtitles choice)
+  in
   let bar ~whole () : Bar.t option =
     if (whole || floats ()) && has_controls () && R.get bar_shown then
       let position, duration = timing () in
@@ -476,7 +429,7 @@ let kino ~player ~mono_clock ~cast =
           full = whole;
           casting = Cast.is_on cast;
           airplay = has_airplay ();
-          tracks = has_tracks ();
+          subtitles = choosing () && has_subtitles ();
         }
     else None
   in
@@ -531,7 +484,7 @@ let kino ~player ~mono_clock ~cast =
         | Back -> move ~forward:false ()
         | Forward -> move ~forward:true ()
         | Mute -> mute ()
-        | Tracks -> show_tracks ()
+        | Subtitles -> ask_subtitles ()
         | Cast -> choose_device ()
         | Full_screen -> fill_screen ())
       ~on_pointer:(fun pointer point ->
@@ -562,7 +515,7 @@ let kino ~player ~mono_clock ~cast =
         | Back -> "Back 10 seconds"
         | Forward -> "Forward 10 seconds"
         | Mute -> "Mute"
-        | Tracks -> "Tracks"
+        | Subtitles -> "Subtitles"
         | Cast -> "AirPlay"
         | Full_screen -> "Full screen")
       ()
@@ -659,9 +612,29 @@ let kino ~player ~mono_clock ~cast =
         "Forward 10 seconds"
       </Menu.Item>
       <Menu.Separator />
-      <Menu.Item enabled=(has_tracks ()) on_click=show_tracks>
-        "Tracks…"
-      </Menu.Item>
+      <Menu.Choice
+        title="Audio track"
+        enabled=(choosing ()
+                && not (List.is_empty (of_kind Audio (R.get tracks))))
+        choices=(named Audio (R.get tracks))
+        chosen=(played (R.get tracks).audio)
+        on_choose=choose_track
+      />
+      <Menu.Choice
+        title="Video track"
+        enabled=(choosing () && List.length (of_kind Video (R.get tracks)) > 1)
+        choices=(named Video (R.get tracks))
+        chosen=(played (R.get tracks).video)
+        on_choose=choose_track
+      />
+      <Menu.Choice
+        title="Subtitles"
+        enabled=(choosing () && has_subtitles ())
+        choices=(subtitle_choices (R.get found))
+        chosen=is_subtitle
+        on_choose=read_subtitles
+      />
+      <Menu.Separator />
       <Menu.Item
         enabled=(has_film () && (has_airplay () || Cast.is_on cast))
         on_click=choose_device>
@@ -746,15 +719,7 @@ let kino ~player ~mono_clock ~cast =
         | Asking_pin _ -> true
         | Off | Finding | Connecting _ | Casting _ | Lost _ -> false)
   in
-  Window.while_ asking_pin (fun () -> pin_window cast);
-  Window.while_ tracks_shown (fun () ->
-      tracks_window
-        ~tracks:(fun () -> R.get tracks)
-        ~choose:choose_track
-        ~found:(fun () -> R.get found)
-        ~subtitle:(fun () -> R.get subtitle)
-        ~choose_subtitle:read_subtitles
-        ~close:(fun () -> R.set set_tracks_shown false))
+  Window.while_ asking_pin (fun () -> pin_window cast)
 
 let () =
   Log.setup ();

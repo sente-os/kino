@@ -13,11 +13,11 @@ type t = {
   full : bool;
   casting : bool;
   airplay : bool;  (** A device answers that plays it. *)
-  tracks : bool;  (** It has another track, or subtitles, to choose. *)
+  subtitles : bool;  (** It has subtitles to choose. *)
 }
 
 (* A press elsewhere on the bar is the pointer's: on a track it moves it. *)
-type control = Toggle | Back | Forward | Mute | Tracks | Cast | Full_screen
+type control = Toggle | Back | Forward | Mute | Subtitles | Cast | Full_screen
 type track = Film | Sound
 
 let rgb red green blue : Drawing.color = Rgb (Color.rgb ~red ~green ~blue)
@@ -258,7 +258,7 @@ let draw ({ em; _ } as size : Drawing.size) b =
   let full_x = frame.right -. (1.7 *. em)
   and cast_x = frame.right -. (4.1 *. em) in
   let casts = b.airplay || b.casting in
-  let tracks_x = if casts then frame.right -. (6.5 *. em) else cast_x in
+  let subtitles_x = if casts then frame.right -. (6.5 *. em) else cast_x in
   let back_x = middle -. (2.8 *. em) and forward_x = middle +. (2.8 *. em) in
   let radius = Float.round (em *. 0.7) in
   List.concat
@@ -291,7 +291,8 @@ let draw ({ em; _ } as size : Drawing.size) b =
            (if b.casting then lit else white)
            ~x:cast_x ~y:upper ~size:small
        else []);
-      (if b.tracks then bubble white ~x:tracks_x ~y:upper ~size:small else []);
+      (if b.subtitles then bubble white ~x:subtitles_x ~y:upper ~size:small
+       else []);
       corners white ~x:full_x ~y:upper ~size:small ~full:b.full;
       [
         Drawing.text ~align:Left dim ~size:(em *. 0.9)
@@ -321,7 +322,9 @@ let draw ({ em; _ } as size : Drawing.size) b =
       (if casts then
          [ Drawing.area (around ~x:cast_x ~y:upper ~em ~wide:2.) Cast ]
        else []);
-      (if b.tracks then
-         [ Drawing.area (around ~x:tracks_x ~y:upper ~em ~wide:2.) Tracks ]
+      (if b.subtitles then
+         [
+           Drawing.area (around ~x:subtitles_x ~y:upper ~em ~wide:2.) Subtitles;
+         ]
        else []);
     ]

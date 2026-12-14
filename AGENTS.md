@@ -29,8 +29,7 @@ subtitles/     subtitles, read in OCaml, as the Media Kit leaves them out:
                from a film's Matroska or MP4 file, or from SubRip, WebVTT
                and ASS files beside it
 bin/           the program: its window, its bar and classic controls, its
-               Tracks window and subtitles (subtitle.ml), and AirPlay's part
-               in it (cast.ml)
+               subtitles (subtitle.ml), and AirPlay's part in it (cast.ml)
 bin/airplay/   airplay, a terminal program: find, pair and play, as the
                window does
 test/          tests of airplay/, films/ and subtitles/, the pairing's against values
