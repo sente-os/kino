@@ -4,6 +4,9 @@
 
 First public release.
 
+- The film's place is marked by MediaPlayer's red triangle, as in Haiku's
+  own player.
+
 ### New
 
 - Films played in a window or on the full screen, with controls over the

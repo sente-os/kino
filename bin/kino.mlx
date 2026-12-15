@@ -580,7 +580,10 @@ let kino ~player ~mono_clock ~cast =
           state=(state ()) buttons=[ Play_pause; Stop ] on_press=press
         />
         <Slider
-          enabled=(has_controls ()) value=(place ()) on_change=seek_fraction
+          thumb=Slider.Triangle
+          enabled=(has_controls ())
+          value=(place ())
+          on_change=seek_fraction
         />
         <Label fill=false>(time ())</Label>
         <Tools tools=sound lit=(fun () -> false) on_press=mute />
