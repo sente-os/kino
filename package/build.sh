@@ -24,5 +24,4 @@ mimeset -f "$APP"
 MENU=$STAGE$PREFIX/data/deskbar/menu/Applications
 mkdir -p "$MENU"
 ln -s ../../../../apps/Kino "$MENU/Kino"
-# Zarith, which AirPlay's pairing counts with, links GMP.
-create_package lib:libgmp
+create_package
