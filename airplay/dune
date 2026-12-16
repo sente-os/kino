@@ -1,0 +1,16 @@
+(library
+ (name airplay)
+ (libraries
+  eio
+  eio.unix
+  unix
+  fmt
+  cstruct
+  ipaddr
+  mtime
+  ptime
+  zarith
+  digestif
+  mirage-crypto
+  mirage-crypto-ec
+  mirage-crypto-rng))

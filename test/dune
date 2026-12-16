@@ -1,0 +1,14 @@
+(tests
+ (names test_airplay test_films test_subtitles)
+ (libraries
+  airplay
+  films
+  subtitles
+  mtime
+  fmt
+  alcotest
+  qcheck-core
+  qcheck-alcotest
+  ptime)
+ (deps
+  (glob_files subtitles/*)))

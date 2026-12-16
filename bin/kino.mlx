@@ -1,0 +1,750 @@
+open Guitype
+module R = Reactive
+module Player = Media.Player
+
+let signature = "application/x-vnd.sente-kino"
+let src = Logs.Src.create "kino" ~doc:"Kino, the program"
+
+module L = (val Logs.src_log src : Logs.LOG)
+
+(* How long the bar stays after the pointer stops, as Games' does. *)
+let bar_time = Mtime.Span.(2500 * ms)
+
+(* How far a press of the left or right arrow moves. *)
+let step = Mtime.Span.(10 * s)
+
+(* How often the bar's clock is read while the film plays. *)
+let tick = Mtime.Span.(250 * ms)
+let film_name path = Filename.remove_extension (Filename.basename path)
+
+let later span by =
+  let ns =
+    Int64.add (Mtime.Span.to_uint64_ns span) (Mtime.Span.to_uint64_ns by)
+  in
+  Mtime.Span.of_uint64_ns ns
+
+let earlier span by =
+  let a = Mtime.Span.to_uint64_ns span and b = Mtime.Span.to_uint64_ns by in
+  if Int64.unsigned_compare a b <= 0 then Mtime.Span.zero
+  else Mtime.Span.of_uint64_ns (Int64.sub a b)
+
+(* The PIN an Apple TV shows the first time it is played on, which pairs this
+   computer with it for good. *)
+let pin_window cast =
+  let typed, set_typed = R.create_signal "" in
+  let name =
+    match R.untrack (fun () -> Cast.phase cast) with
+    | Asking_pin d -> d.name
+    | Off | Finding | Connecting _ | Casting _ | Lost _ -> "The device"
+  in
+  let pin () = String.trim (R.get typed) in
+  let pair () = Cast.answer_pin cast (R.untrack pin) in
+  let cancel () = Cast.cancel cast in
+  let shortcuts = [ (Key.Escape, cancel) ] in
+  <Window
+    title="AirPlay" size=(26., 0.) resizable=false shortcuts on_close=cancel>
+    <Paragraph>(Printf.sprintf "Type the PIN %s shows." name)</Paragraph>
+    <Text_field label="PIN:" text=(R.get typed) on_change=(R.set set_typed) />
+    <Row>
+      <Glue />
+      <Button on_click=cancel>"Cancel"</Button>
+      <Button
+        default=true enabled=(not (String.equal (pin ()) "")) on_click=pair>
+        "Pair"
+      </Button>
+    </Row>
+  </Window>
+
+(* A track's name in a menu: its language's, in the person's own, and its
+   title, as MediaPlayer names an audio track by its language. *)
+let titled ~language ~title ~otherwise =
+  match (Option.bind language Media.Language.name, title) with
+  | Some l, Some t
+    when not
+           (String.equal (String.lowercase_ascii l) (String.lowercase_ascii t))
+    ->
+      l ^ " \u{2013} " ^ t
+  | Some l, (Some _ | None) -> l
+  | None, Some t -> t
+  | None, None -> otherwise
+
+let of_kind (kind : Player.kind) (tracks : Player.tracks) =
+  List.filter
+    (fun (t : Player.track) ->
+      match (t.kind, kind) with
+      | Video, Video | Audio, Audio -> true
+      | Video, Audio | Audio, Video -> false)
+    tracks.all
+
+let subtitle_choices (found : Subtitle.found option) =
+  let choices =
+    Option.fold ~none:[] ~some:(fun f -> f.Subtitle.choices) found
+  in
+  ("Off", None)
+  :: List.mapi
+       (fun i (c : Subtitle.choice) ->
+         let otherwise =
+           match c.source with
+           | Inside _ -> Printf.sprintf "Track %d" (i + 1)
+           | Beside file -> file.name
+         in
+         (titled ~language:c.language ~title:c.name ~otherwise, Some c))
+       choices
+
+(* The film's tracks of a kind, each named as {!titled} says. *)
+let named kind tracks =
+  List.mapi
+    (fun i (t : Player.track) ->
+      ( titled ~language:t.language ~title:t.title
+          ~otherwise:(Printf.sprintf "Track %d" (i + 1)),
+        t ))
+    (of_kind kind tracks)
+
+let kino ~player ~mono_clock ~cast =
+  let film, set_film = R.create_signal None in
+  let picture, set_picture = R.create_signal None in
+  let progress, set_progress =
+    R.create_signal ~equals:( == ) (Player.progress player)
+  in
+  let volume, set_volume = R.create_signal ~equals:Float.equal 1. in
+  let full, set_full = R.create_signal ~equals:Bool.equal false in
+  let bar_shown, set_bar_shown = R.create_signal ~equals:Bool.equal true in
+  (* The film's tracks, once it plays; its subtitles, those found and the one
+     chosen; what of that one is read, and what it says now. *)
+  let tracks, set_tracks =
+    R.create_signal ~equals:( == ) (Player.tracks player)
+  in
+  let found, set_found = R.create_signal ~equals:( == ) None in
+  let subtitle, set_subtitle = R.create_signal ~equals:( == ) None in
+  let cues_read, set_cues_read =
+    R.create_signal ~equals:( == ) Subtitles.Cues.empty
+  in
+  let said, set_said = R.create_signal ~equals:(List.equal ( == )) [] in
+  let say position =
+    R.set set_said
+      (Subtitles.Cues.at (R.untrack (fun () -> R.get cues_read)) position)
+  in
+  let read () =
+    let p = Player.progress player in
+    R.set set_progress p;
+    say p.position
+  in
+  (* [reading] counts the subtitles chosen, so that only the last one's are
+     read on. *)
+  let reading = ref 0 in
+  let read_subtitles choice =
+    incr reading;
+    let mine = !reading in
+    R.batch (fun () ->
+        R.set set_subtitle choice;
+        R.set set_cues_read Subtitles.Cues.empty;
+        R.set set_said []);
+    match (choice, R.untrack (fun () -> R.get found)) with
+    | Some choice, Some found ->
+        App.fork (fun () ->
+            let rec go loading =
+              let cues, next =
+                Eio_unix.run_in_systhread (fun () ->
+                    Subtitle.step found loading)
+              in
+              if !reading = mine then (
+                R.set set_cues_read
+                  (Subtitles.Cues.add
+                     (R.untrack (fun () -> R.get cues_read))
+                     cues);
+                read ();
+                Option.iter go next)
+            in
+            go (Subtitle.start choice))
+    | None, _ | Some _, None -> ()
+  in
+  let find_subtitles path =
+    App.fork (fun () ->
+        let f = Eio_unix.run_in_systhread (fun () -> Subtitle.find path) in
+        match R.untrack (fun () -> R.get film) with
+        | Some now when String.equal now path ->
+            R.set set_found (Some f);
+            read_subtitles (Subtitle.default f)
+        | Some _ | None -> ())
+  in
+  let choose_track track =
+    Player.choose player track;
+    R.set set_tracks (Player.tracks player)
+  in
+  (* While it plays on a device, the window is that device's remote. *)
+  let casting () =
+    match Cast.phase cast with
+    | Casting { position; duration; paused; _ } ->
+        Some (position, duration, paused)
+    | Off | Finding | Asking_pin _ | Connecting _ | Lost _ -> None
+  in
+  let is_casting () = R.untrack (fun () -> Cast.is_on cast) in
+  let playing () =
+    let p = R.get progress in
+    match (casting (), p.state) with
+    | Some (_, _, paused), _ -> not paused
+    | None, Playing -> not p.paused
+    | None, (Idle | Opening | Ended | Failed _) -> false
+  in
+  let position () =
+    match R.untrack casting with
+    | Some (position, _, _) -> position
+    | None -> (R.untrack (fun () -> R.get progress)).position
+  in
+  (* The bar hides once the pointer has been still a while, while the film
+     plays; [moved] counts the moves, so that only the last one hides it. *)
+  let moved = ref 0 in
+  let show_bar () =
+    incr moved;
+    let mine = !moved in
+    R.set set_bar_shown true;
+    App.fork (fun () ->
+        Eio.Time.Mono.sleep_span mono_clock bar_time;
+        if !moved = mine && R.untrack playing then R.set set_bar_shown false)
+  in
+  (* Stopped is paused at the start, shown as MediaPlayer shows it, with
+     neither symbol lit, until it plays or moves again. *)
+  let stopped, set_stopped = R.create_signal false in
+  let open_film path =
+    R.batch (fun () ->
+        R.set set_stopped false;
+        R.set set_film (Some path);
+        R.set set_picture None;
+        R.set set_found None);
+    read_subtitles None;
+    Player.open_file player path;
+    R.set set_tracks (Player.tracks player);
+    find_subtitles path;
+    show_bar ()
+  in
+  let toggle () =
+    R.set set_stopped false;
+    let p = R.untrack (fun () -> R.get progress) in
+    (match (R.untrack casting, p.state) with
+    | Some (_, _, paused), _ -> Cast.ask cast (if paused then Resume else Pause)
+    | None, _ when is_casting () -> ()
+    | None, Ended -> Player.seek player Mtime.Span.zero
+    | None, Playing -> Player.pause player (not p.paused)
+    | None, (Idle | Opening | Failed _) -> ());
+    read ();
+    show_bar ()
+  in
+  let seek_to span =
+    R.set set_stopped false;
+    if is_casting () then Cast.ask cast (Seek span) else Player.seek player span;
+    read ();
+    show_bar ()
+  in
+  let stop () =
+    (match (R.untrack casting, R.untrack (fun () -> R.get progress)) with
+    | Some (_, _, paused), _ ->
+        if not paused then Cast.ask cast Pause;
+        Cast.ask cast (Seek Mtime.Span.zero)
+    | None, { state = Playing; paused; _ } ->
+        if not paused then Player.pause player true;
+        Player.seek player Mtime.Span.zero
+    | None, { state = Ended | Idle | Opening | Failed _; _ } -> ());
+    R.set set_stopped true;
+    read ();
+    show_bar ()
+  in
+  let move ~forward () =
+    let at = position () in
+    seek_to (if forward then later at step else earlier at step)
+  in
+  let change_volume by () =
+    let v =
+      Float.max 0. (Float.min 1. (R.untrack (fun () -> R.get volume) +. by))
+    in
+    R.set set_volume v;
+    Player.set_volume player v
+  in
+  let muted_from = ref 1. in
+  let mute () =
+    let v = R.untrack (fun () -> R.get volume) in
+    if Float.compare v 0. > 0 then (
+      muted_from := v;
+      change_volume (-.v) ())
+    else change_volume !muted_from ()
+  in
+  let fill_screen () = R.update set_full not in
+  let choose () =
+    match Dialog.open_files ~title:"Open film" () with
+    | path :: _ -> open_film path
+    | [] -> ()
+  in
+  let start_cast device =
+    match R.untrack (fun () -> R.get film) with
+    | None -> ()
+    | Some path ->
+        let start = position () in
+        Player.pause player true;
+        read ();
+        Cast.start cast device ~path ~start ~ended:(fun at ->
+            Option.iter (Player.seek player) at;
+            read ();
+            show_bar ())
+  in
+  (* The devices that answer, as a menu; and this computer, to come back. *)
+  let choose_device () =
+    App.fork (fun () ->
+        let devices = R.untrack (fun () -> Cast.devices cast) in
+        let here = if is_casting () then [ ("This computer", None) ] else [] in
+        let there =
+          List.map
+            (fun (d : Airplay.Discovery.device) -> (d.name, Some d))
+            devices
+        in
+        match List.filter (fun l -> not (List.is_empty l)) [ here; there ] with
+        | [] -> ()
+        | entries -> (
+            match Dialog.menu entries with
+            | None -> ()
+            | Some None -> Cast.ask cast Stop
+            | Some (Some d) -> if not (is_casting ()) then start_cast d))
+  in
+  R.create_effect (fun () ->
+      match Cast.phase cast with
+      | Lost why ->
+          App.fork (fun () ->
+              Dialog.tell ~kind:Warning
+                ("The film could not be played there. " ^ why);
+              Cast.forget cast)
+      | Off | Finding | Asking_pin _ | Connecting _ | Casting _ -> ());
+  App.on_open (function path :: _ -> open_film path | [] -> ());
+  (* Pictures as they are due, and the film's state as it changes. *)
+  App.fork (fun () ->
+      let rec see () =
+        (match Player.await player with
+        | Picture { width; height; pixels } ->
+            R.batch (fun () ->
+                R.set set_picture (Some (Picture.make ~width ~height pixels));
+                say (Player.progress player).position)
+        | Changed p ->
+            R.batch (fun () ->
+                R.set set_progress p;
+                say p.position;
+                R.set set_tracks (Player.tracks player));
+            if not (playing ()) then R.set set_bar_shown true);
+        see ()
+      in
+      see ());
+  App.fork (fun () ->
+      let rec follow () =
+        Eio.Time.Mono.sleep_span mono_clock tick;
+        if R.untrack playing then read ();
+        follow ()
+      in
+      follow ());
+  let shown () : Screen.shown =
+    let p = R.get progress in
+    let title = Option.fold ~none:"Kino" ~some:film_name (R.get film) in
+    match Cast.phase cast with
+    | Asking_pin d ->
+        Words { title; detail = Printf.sprintf "Type the PIN %s shows." d.name }
+    | Connecting d ->
+        Words { title; detail = Printf.sprintf "Connecting to %s…" d.name }
+    | Casting { device; _ } ->
+        Words { title; detail = Printf.sprintf "Playing on %s." device.name }
+    | Off | Finding | Lost _ -> (
+        match (R.get film, p.state, R.get picture) with
+        | None, _, _ ->
+            Words
+              {
+                title = "Kino";
+                detail = "Drop a film here, or open one from the File menu.";
+              }
+        | Some _, Failed why, _ ->
+            Words { title = "It cannot be played"; detail = why }
+        | Some _, _, Some picture -> Picture picture
+        | Some path, (Idle | Opening), None ->
+            Words { title = film_name path; detail = "Opening…" }
+        | Some path, (Playing | Ended), None ->
+            Words { title = film_name path; detail = "It has sound alone." })
+  in
+  let classic, keep_classic = Setting.flag "Classic" ~default:false in
+  let use_classic on =
+    match keep_classic on with
+    | Ok () -> ()
+    | Error (`Setting _ as e) ->
+        L.warn (fun m ->
+            m "Kino could not keep its classic interface: %s"
+              (Setting.error_to_string e))
+  in
+  (* The bar floats over the picture unless the classic interface is chosen,
+     whose controls are under it; on the full screen, it always floats. *)
+  let floats () = not (R.get classic) in
+  let timing () =
+    let p = R.get progress in
+    match casting () with
+    | Some (position, duration, _) -> (position, duration)
+    | None -> (p.position, p.duration)
+  in
+  let has_controls () =
+    let p = R.get progress in
+    match (R.get film, p.state) with
+    | Some _, (Playing | Ended) -> true
+    | Some _, (Idle | Opening | Failed _) | None, _ -> false
+  in
+  let has_airplay () = not (List.is_empty (Cast.devices cast)) in
+  (* Something to choose, here: an AirPlay device plays the tracks it
+     chooses itself, and shows no subtitles of ours. *)
+  (* An AirPlay device plays the tracks it chooses itself, and shows no
+     subtitles of ours. *)
+  let choosing () = has_controls () && not (Cast.is_on cast) in
+  let has_subtitles () =
+    Option.fold ~none:false
+      ~some:(fun (f : Subtitle.found) -> not (List.is_empty f.choices))
+      (R.get found)
+  in
+  let is_subtitle (c : Subtitle.choice option) =
+    match (c, R.get subtitle) with
+    | None, None -> true
+    | Some c, Some s -> c == s
+    | Some _, None | None, Some _ -> false
+  in
+  let played (which : Player.track option) (t : Player.track) =
+    Option.fold ~none:false
+      ~some:(fun (p : Player.track) -> p.number = t.number)
+      which
+  in
+  (* Over the picture, where the menu bar may not be, as on the full screen. *)
+  let ask_subtitles () =
+    App.fork (fun () ->
+        match
+          Dialog.menu [ subtitle_choices (R.untrack (fun () -> R.get found)) ]
+        with
+        | None -> ()
+        | Some choice -> read_subtitles choice)
+  in
+  let bar ~whole () : Bar.t option =
+    if (whole || floats ()) && has_controls () && R.get bar_shown then
+      let position, duration = timing () in
+      Some
+        {
+          playing = playing ();
+          position;
+          duration;
+          volume = R.get volume;
+          full = whole;
+          casting = Cast.is_on cast;
+          airplay = has_airplay ();
+          subtitles = choosing () && has_subtitles ();
+        }
+    else None
+  in
+  let set_level v =
+    let v = Float.max 0. (Float.min 1. v) in
+    R.set set_volume v;
+    Player.set_volume player v
+  in
+  let seek_fraction f =
+    let _, duration = R.untrack timing in
+    Option.iter seek_to
+      (Mtime.Span.of_float_ns (f *. Mtime.Span.to_float_ns duration))
+  in
+  let move_track size track point =
+    let f = Bar.along size track point in
+    match track with Bar.Film -> seek_fraction f | Sound -> set_level f
+  in
+  let pressed ~whole ~dragging size point =
+    match (R.untrack (bar ~whole), Bar.track_at size point) with
+    | Some _, Some track ->
+        dragging := Some track;
+        move_track size track point;
+        show_bar ()
+    | Some _, None | None, _ -> show_bar ()
+  in
+  (* The picture, in the window or on the whole screen. *)
+  let screen ~whole =
+    let last_size = ref None and dragging = ref None in
+    let pressed = pressed ~whole ~dragging in
+    Canvas.make ~width:(Const 32.)
+      ~height:(Const (fun _size -> 18.))
+      ~grows:(Const Canvas.Both)
+      ~draw:
+        (Derived
+           (fun () ->
+             let shown =
+               if whole || not (R.get full) then shown ()
+               else
+                 Screen.Words { title = "Kino"; detail = "On the full screen." }
+             and bar = bar ~whole ()
+             and said =
+               List.concat_map
+                 (fun (c : Subtitles.Cues.cue) -> c.text)
+                 (R.get said)
+             in
+             fun size ->
+               last_size := Some size;
+               Screen.draw ~shown ~bar ~said size))
+      ~on_hover:(fun (_ : Bar.control option) -> show_bar ())
+      ~on_press:(function
+        | Bar.Toggle -> toggle ()
+        | Back -> move ~forward:false ()
+        | Forward -> move ~forward:true ()
+        | Mute -> mute ()
+        | Subtitles -> ask_subtitles ()
+        | Cast -> choose_device ()
+        | Full_screen -> fill_screen ())
+      ~on_pointer:(fun pointer point ->
+        match (pointer, !last_size, !dragging) with
+        | Pressed, Some size, _ -> pressed size point
+        | Dragged, Some size, Some track -> move_track size track point
+        | Double_pressed, Some _, _ -> fill_screen ()
+        | Released, _, _ -> dragging := None
+        | Scrolled by, _, _ ->
+            set_level (R.untrack (fun () -> R.get volume) -. (by *. 0.05))
+        | (Pressed | Dragged | Double_pressed), None, _
+        | Dragged, Some _, None
+        | Secondary_pressed, _, _ ->
+            ())
+      ~on_key:(function
+        | Char ' ' | Enter -> toggle ()
+        | Left -> move ~forward:false ()
+        | Right -> move ~forward:true ()
+        | Up -> change_volume 0.1 ()
+        | Down -> change_volume (-0.1) ()
+        | Char 'f' -> fill_screen ()
+        | Char 'm' -> mute ()
+        | Page_up | Page_down | Home | End | Escape | Backspace | Delete
+        | Char _ | Command _ ->
+            ())
+      ~tip:(function
+        | Bar.Toggle -> if R.untrack playing then "Pause" else "Play"
+        | Back -> "Back 10 seconds"
+        | Forward -> "Forward 10 seconds"
+        | Mute -> "Mute"
+        | Subtitles -> "Subtitles"
+        | Cast -> "AirPlay"
+        | Full_screen -> "Full screen")
+      ()
+  in
+  let view = screen ~whole:false in
+  (* The classic interface's controls, as MediaPlayer's and VLC's. *)
+  let place () =
+    let position, duration = timing () in
+    Bar.fraction ~position ~duration
+  in
+  let time () =
+    let position, duration = timing () in
+    Bar.clock position ^ " / " ^ Bar.clock duration
+  in
+  let sound =
+    [
+      [
+        {
+          Tools.value = ();
+          tip = "Mute";
+          draw =
+            (fun f ->
+              Bar.speaker Classic.ink
+                ~volume:(R.untrack (fun () -> R.get volume))
+                (Classic.raised f));
+        };
+      ];
+    ]
+  in
+  let whole =
+    [
+      [
+        {
+          Tools.value = ();
+          tip = "Full screen";
+          draw =
+            (fun ({ left; top; right; bottom } : Drawing.rect) ->
+              Bar.corners Classic.ink
+                ~x:((left +. right) /. 2.)
+                ~y:(((top +. bottom) /. 2.) -. Classic.lift)
+                ~size:((bottom -. top) *. 0.8)
+                ~full:false);
+        };
+      ];
+    ]
+  in
+  let has_film () = Option.is_some (R.get film) in
+  let strip () =
+    let state () : Media_buttons.state =
+      if (not (has_film ())) || R.get stopped then Stopped
+      else if playing () then Playing
+      else Paused
+    in
+    let press : Media_buttons.button -> unit = function
+      | Play_pause -> toggle ()
+      | Stop -> stop ()
+      | Previous | Next -> ()
+    in
+    <Column margin=Small>
+      <Row>
+        <Media_buttons
+          state=(state ()) buttons=[ Play_pause; Stop ] on_press=press
+        />
+        <Slider
+          thumb=Slider.Triangle
+          enabled=(has_controls ())
+          value=(place ())
+          on_change=seek_fraction
+        />
+        <Label fill=false>(time ())</Label>
+        <Tools tools=sound lit=(fun () -> false) on_press=mute />
+        <Frame width=(Exactly 7.)>
+          <Slider color=Classic.green value=(R.get volume) on_change=set_level
+          />
+        </Frame>
+        <Tools tools=whole lit=(fun () -> false) on_press=fill_screen />
+      </Row>
+    </Column>
+  in
+  let file_menu =
+    <Menu title="File">
+      <Menu.Item shortcut=(Key.Command (Char 'o')) on_click=choose>
+        "Open…"
+      </Menu.Item>
+    </Menu>
+  in
+  let playback_menu =
+    <Menu title="Playback">
+      <Menu.Item
+        shortcut=(Key.Command (Char 'p')) enabled=(has_film ()) on_click=toggle>
+        (if playing () then "Pause" else "Play")
+      </Menu.Item>
+      <Menu.Item enabled=(has_film ()) on_click=(move ~forward:false)>
+        "Back 10 seconds"
+      </Menu.Item>
+      <Menu.Item enabled=(has_film ()) on_click=(move ~forward:true)>
+        "Forward 10 seconds"
+      </Menu.Item>
+      <Menu.Separator />
+      <Menu.Choice
+        title="Audio track"
+        enabled=(choosing ()
+                && not (List.is_empty (of_kind Audio (R.get tracks))))
+        choices=(named Audio (R.get tracks))
+        chosen=(played (R.get tracks).audio)
+        on_choose=choose_track
+      />
+      <Menu.Choice
+        title="Video track"
+        enabled=(choosing () && List.length (of_kind Video (R.get tracks)) > 1)
+        choices=(named Video (R.get tracks))
+        chosen=(played (R.get tracks).video)
+        on_choose=choose_track
+      />
+      <Menu.Choice
+        title="Subtitles"
+        enabled=(choosing () && has_subtitles ())
+        choices=(subtitle_choices (R.get found))
+        chosen=is_subtitle
+        on_choose=read_subtitles
+      />
+      <Menu.Separator />
+      <Menu.Item
+        enabled=(has_film () && (has_airplay () || Cast.is_on cast))
+        on_click=choose_device>
+        "AirPlay…"
+      </Menu.Item>
+      <Menu.Separator />
+      <Menu.Item
+        shortcut=(Key.Command (Char 'm'))
+        checked=(Float.compare (R.get volume) 0. <= 0)
+        on_click=mute>
+        "Mute"
+      </Menu.Item>
+    </Menu>
+  in
+  let view_menu =
+    <Menu title="View">
+      <Menu.Item
+        shortcut=(Key.Shift_command (Char 'f'))
+        checked=(R.get full)
+        on_click=fill_screen>
+        "Full screen"
+      </Menu.Item>
+      <Menu.Separator />
+      <Menu.Item
+        checked=(not (R.get classic)) on_click=(fun () -> use_classic false)>
+        "Floating"
+      </Menu.Item>
+      <Menu.Item checked=(R.get classic) on_click=(fun () -> use_classic true)>
+        "Classic"
+      </Menu.Item>
+    </Menu>
+  in
+  let shortcuts =
+    [
+      (Key.Escape, fun () -> R.set set_full false);
+      (Key.Command Left, move ~forward:false);
+      (Key.Command Right, move ~forward:true);
+    ]
+  in
+  let menus = [ file_menu; playback_menu; view_menu ] in
+  <Window
+    size=(64., 36.)
+    margin=No_spacing
+    menus
+    shortcuts
+    on_drop=(function path :: _ -> open_film path | [] -> ())
+    title=(match R.get film with
+          | Some path -> film_name path ^ " \u{2013} Kino"
+          | None -> "Kino")
+    on_close=App.quit>
+    <Column spacing=No_spacing>
+      view
+      <Show when_=(not (floats ()))>
+        (fun () -> <Column spacing=No_spacing><Separator /> (strip ())</Column>)
+      </Show>
+    </Column>
+  </Window>;
+  View.focus view;
+  Window.while_ full (fun () ->
+      let whole = screen ~whole:true in
+      let shortcuts =
+        [
+          (Key.Escape, fun () -> R.set set_full false);
+          (Key.Command Left, move ~forward:false);
+          (Key.Command Right, move ~forward:true);
+        ]
+      in
+      <Window
+        full_screen=true
+        margin=No_spacing
+        size=(64., 36.)
+        shortcuts
+        title="Kino"
+        on_close=(fun () -> R.set set_full false)>
+        whole
+      </Window>;
+      View.focus whole);
+  Cast.watch cast;
+  let asking_pin =
+    R.create_memo ~equals:Bool.equal (fun () ->
+        match Cast.phase cast with
+        | Asking_pin _ -> true
+        | Off | Finding | Connecting _ | Casting _ | Lost _ -> false)
+  in
+  Window.while_ asking_pin (fun () -> pin_window cast)
+
+let () =
+  Log.setup ();
+  Eio_main.run @@ fun env ->
+  Eio.Switch.run @@ fun sw ->
+  let mono_clock = Eio.Stdenv.mono_clock env in
+  App.main ~id:signature
+    ~about:
+      {
+        name = "Kino";
+        version = "0.1.0";
+        description = "Plays films, here or on an Apple TV.";
+        maker = "Sente";
+        since = 2026;
+      } (fun () ->
+      Mirage_crypto_rng_unix.use_default ();
+      let cast =
+        Cast.create ~net:(Eio.Stdenv.net env) ~mono_clock
+          ~fs:(Eio.Stdenv.fs env)
+      in
+      let player = Player.create ~sw in
+      (* Stopped with the window, while the Media Kit its sound plays on is
+         still there: the switch ends only after it is gone. *)
+      R.on_cleanup (fun () -> Player.stop player);
+      kino ~player ~mono_clock ~cast)

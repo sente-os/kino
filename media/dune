@@ -1,0 +1,39 @@
+(library
+ (name media)
+ (libraries eio eio.unix mtime unix)
+ (foreign_archives media_toolkit)
+ (c_library_flags
+  (:include link_flags.sexp)))
+
+(foreign_library
+ (archive_name media_toolkit)
+ (enabled_if
+  (= %{system} beos))
+ (language cxx)
+ (names media_stubs)
+ (flags
+  (:standard -std=c++17 -O2 -Wall))
+ (extra_deps film.h))
+
+(foreign_library
+ (archive_name media_toolkit)
+ (enabled_if
+  (<> %{system} beos))
+ (language c)
+ (names elsewhere_stubs))
+
+(rule
+ (enabled_if
+  (= %{system} beos))
+ (action
+  (with-stdout-to
+   link_flags.sexp
+   (echo "(-lmedia -lbe -lstdc++)"))))
+
+(rule
+ (enabled_if
+  (<> %{system} beos))
+ (action
+  (with-stdout-to
+   link_flags.sexp
+   (echo "()"))))
