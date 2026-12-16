@@ -8,20 +8,9 @@ LICENSE="MIT" COPYRIGHT="2026 Sente"
 HOMEPAGE="https://getsente.io"
 . "$(dirname "$0")/../lib.sh"
 
-# Run on Haiku from sente-os/packages, which has lib.sh: this folder is its
+# Run from sente-os/packages, which has lib.sh: this folder is its
 # packages/kino, and this repository its src/kino.
-ocaml_libraries
-opam exec -- dune build --profile release bin/kino.exe > "$WORK/build.log" 2>&1
-APP=$STAGE$PREFIX/apps/Kino
-mkdir -p "$(dirname "$APP")"
-cp _build/default/bin/kino.exe "$APP"
-chmod 755 "$APP"
-rc -o "$WORK/Kino.rsrc" "$REPO/packages/$NAME/Kino.rdef" \
-	"$REPO/packages/$NAME/Icon.rdef"
-xres -o "$APP" "$WORK/Kino.rsrc"
-mimeset -f "$APP"
+ocaml_program bin/kino.exe apps/Kino Kino.rdef Icon.rdef
 
-MENU=$STAGE$PREFIX/data/deskbar/menu/Applications
-mkdir -p "$MENU"
-ln -s ../../../../apps/Kino "$MENU/Kino"
+deskbar_menu Kino
 create_package
