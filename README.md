@@ -3,6 +3,8 @@
 Plays films, for [Haiku](https://www.haiku-os.org) and
 [air/OS](https://airos.works), and sends them to an Apple TV.
 
+![Kino on the desktop](https://raw.githubusercontent.com/sente-os/packages/main/registry/kino/screenshot-1.png)
+
 Drop a film on its window, or open one from the File menu, and it plays,
 in the window or on the full screen. Its controls float over the picture
 and fade while it plays, or sit under it, as MediaPlayer's do, when View is
