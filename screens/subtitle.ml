@@ -107,6 +107,7 @@ let walk found m track place =
          in
          (cues, Option.map (fun next -> Walking (m, track, next)) next)))
 
+(* Raises [Sys_error] where a file beside the film cannot be read. *)
 let step found = function
   | Walking (m, track, place) -> walk found m track place
   | Whole { source = Beside file; _ } ->
@@ -117,10 +118,7 @@ let step found = function
             S.Beside.read file.format (In_channel.input_all ic)
         | _ -> []
       in
-      ( (match In_channel.with_open_bin path read with
-        | cues -> cues
-        | exception Sys_error _ -> []),
-        None )
+      (In_channel.with_open_bin path read, None)
   | Whole { source = Inside track; _ } -> (
       match found.container with
       | None -> ([], None)

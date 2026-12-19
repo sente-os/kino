@@ -1,5 +1,5 @@
 // What Tracker and Deskbar read of Kino: its signature, the one
-// bin/kino.mlx starts with, its version, and that it opens films.
+// bin/kino.ml starts with, its version, and that it opens films.
 
 resource app_signature "application/x-vnd.sente-kino";
 
@@ -16,5 +16,5 @@ resource app_version {
 	variety = B_APPV_DEVELOPMENT,
 	internal = 0,
 	short_info = "Kino",
-	long_info = "Plays films, here or on an Apple TV."
+	long_info = "Plays films and other video files."
 };

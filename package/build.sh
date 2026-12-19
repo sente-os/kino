@@ -1,8 +1,8 @@
 #!/bin/bash
-NAME=kino VERSION=0.1.0 REVISION=1
-SUMMARY="Kino, a film player"
-DESCRIPTION="Plays films and video with the system's Media Kit, in a window \
-or on the full screen, and sends them to an Apple TV over AirPlay."
+NAME=kino VERSION=0.1.1 REVISION=1
+SUMMARY="A video player"
+DESCRIPTION="Plays video files in a window or on the full screen, with subtitles \
+and a choice of audio and video tracks, and remembers where you left each."
 CATEGORIES="video"
 LICENSE="MIT" COPYRIGHT="2026 Sente"
 HOMEPAGE="https://getsente.io"

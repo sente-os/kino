@@ -1,0 +1,16 @@
+(library
+ (name kino_screens)
+ (libraries
+  guitype
+  films
+  media
+  subtitles
+  airplay
+  eio
+  eio.unix
+  ipaddr
+  logs
+  mtime
+  unix)
+ (preprocess
+  (pps ppx_guitype)))

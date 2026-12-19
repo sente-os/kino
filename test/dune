@@ -1,5 +1,6 @@
 (tests
  (names test_airplay test_films test_subtitles)
+ (modules test_airplay test_films test_subtitles vectors)
  (libraries
   airplay
   films
@@ -10,5 +11,25 @@
   qcheck-core
   qcheck-alcotest
   ptime)
+ (deps
+  (glob_files subtitles/*)))
+
+; The window, on a screen that is text.
+
+(test
+ (name test_screens)
+ (modules test_screens)
+ (libraries
+  airplay
+  media
+  kino_screens
+  guitype
+  eio
+  eio.mock
+  eio_main
+  ipaddr
+  mtime
+  unix
+  alcotest)
  (deps
   (glob_files subtitles/*)))

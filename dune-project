@@ -30,18 +30,18 @@
 (package
  (name kino)
  (allow_empty)
- (synopsis "Plays films and video, and sends them to an Apple TV, for Haiku and air/OS")
+ (synopsis "A video player for Haiku")
  (depends
   (ocaml
    (>= 5.5))
   (guitype
    (and
-    (>= 0.6.0)
-    (< 0.7.0)))
+    (>= 0.7.0)
+    (< 0.8.0)))
   (ppx_guitype
    (and
-    (>= 0.6.0)
-    (< 0.7.0)))
+    (>= 0.7.0)
+    (< 0.8.0)))
   (mlx
    (>= 0.12))
   (eio
