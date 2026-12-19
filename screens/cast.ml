@@ -1,10 +1,11 @@
-(* Playing the film on an AirPlay device: the device fetches it from this
-   computer and decodes it itself, and the window becomes its remote. *)
-
 module R = Guitype.Reactive
 module App = Guitype.App
 module Device = Airplay.Discovery
 module Session = Airplay.Session
+
+let src = Logs.Src.create "kino.airplay" ~doc:"Kino, on an AirPlay device"
+
+module L = (val Logs.src_log src : Logs.LOG)
 
 type phase =
   | Off
@@ -19,6 +20,28 @@ type phase =
     }
   | Lost of string  (** Why, for a person to read. *)
 
+type session = {
+  state : unit -> (Session.state, string) result;
+  pause : unit -> (unit, string) result;
+  resume : unit -> (unit, string) result;
+  seek : Mtime.Span.t -> (unit, string) result;
+}
+
+type sender = {
+  find : unit -> Device.device list;
+  pair :
+    Device.device ->
+    pin:(unit -> string) ->
+    (Airplay.Pairing.keys, string) result;
+  play :
+    Device.device ->
+    Airplay.Pairing.keys ->
+    path:string ->
+    start:Mtime.Span.t ->
+    (session -> (Mtime.Span.t option, string) result) ->
+    (Mtime.Span.t option, string) result;
+}
+
 type ask = Pause | Resume | Seek of Mtime.Span.t | Stop
 
 type t = {
@@ -30,12 +53,12 @@ type t = {
   asks : ask Eio.Stream.t;
   mutable pin : string Eio.Promise.u option;
   mutable cancelled : bool;  (** Its pairing, by whoever was asked the PIN. *)
-  net : [ `Generic ] Eio.Net.ty Eio.Resource.t;
+  sender : sender;
   mono_clock : Eio.Time.Mono.ty Eio.Resource.t;
-  fs : Eio.Fs.dir_ty Eio.Path.t;
+  settings : Eio.Fs.dir_ty Eio.Path.t;
 }
 
-let create ~net ~mono_clock ~fs =
+let create ~sender ~mono_clock ~settings =
   let phase, set_phase = R.create_signal Off in
   let devices, set_devices = R.create_signal [] in
   {
@@ -46,9 +69,9 @@ let create ~net ~mono_clock ~fs =
     asks = Eio.Stream.create 16;
     pin = None;
     cancelled = false;
-    net :> [ `Generic ] Eio.Net.ty Eio.Resource.t;
+    sender;
     mono_clock :> Eio.Time.Mono.ty Eio.Resource.t;
-    fs :> Eio.Fs.dir_ty Eio.Path.t;
+    settings :> Eio.Fs.dir_ty Eio.Path.t;
   }
 
 let phase t = R.get t.phase
@@ -57,6 +80,11 @@ let is_on t =
   match R.get t.phase with
   | Connecting _ | Casting _ -> true
   | Off | Finding | Asking_pin _ | Lost _ -> false
+
+let is_asking t =
+  match R.get t.phase with
+  | Asking_pin _ -> true
+  | Off | Finding | Connecting _ | Casting _ | Lost _ -> false
 
 (* What the device shows, while it is asked the PIN. *)
 let answer_pin t pin =
@@ -74,10 +102,7 @@ let ask t what = if is_on t then Eio.Stream.add t.asks what
    device, as each device knows this computer by its own. *)
 let keys_file t (device : Device.device) =
   let name = String.map (function '/' | '\000' -> '-' | c -> c) device.name in
-  Eio.Path.(
-    t.fs / Sys.getenv "HOME" / "config" / "settings" / "Kino" / "AirPlay" / name)
-
-let find t = Device.find ~net:t.net ~mono_clock:t.mono_clock ()
+  Eio.Path.(t.settings / "Kino" / "AirPlay" / name)
 
 (* How often the network is asked again, so that a device turned on later is
    found. *)
@@ -93,7 +118,9 @@ let watch t =
   App.fork (fun () ->
       let rec look () =
         let found =
-          List.filter (fun (d : Device.device) -> d.plays_video) (find t)
+          List.filter
+            (fun (d : Device.device) -> d.plays_video)
+            (t.sender.find ())
         in
         if
           not
@@ -125,15 +152,23 @@ let keys t device =
         R.set t.set_phase (Connecting device);
         pin
       in
-      match Session.pair ~net:t.net ~mono_clock:t.mono_clock device ~pin with
-      | Error e -> Error (Session.error_to_string e)
+      match t.sender.pair device ~pin with
+      | Error _ as e -> e
+      | Ok _ when t.cancelled -> Error "The pairing was cancelled."
       | Ok keys ->
-          (match Eio.Path.split file with
-          | Some (folder, _) ->
-              Eio.Path.mkdirs ~exists_ok:true ~perm:0o700 folder
-          | None -> ());
-          Eio.Path.save ~create:(`Or_truncate 0o600) file
-            (Airplay.Pairing.keys_to_string keys);
+          (* Not kept, they do for now, and the PIN is asked again. *)
+          (match
+             Option.iter
+               (fun (folder, _) ->
+                 Eio.Path.mkdirs ~exists_ok:true ~perm:0o700 folder)
+               (Eio.Path.split file);
+             Eio.Path.save ~create:(`Or_truncate 0o600) file
+               (Airplay.Pairing.keys_to_string keys)
+           with
+          | () -> ()
+          | exception (Eio.Io _ as why) ->
+              L.warn (fun m ->
+                  m "a device's keys were not kept: %a" Eio.Exn.pp why));
           Ok keys)
 
 (* How long a device may take to start playing before it is given up. *)
@@ -156,17 +191,15 @@ let follow t device session =
     | `Asked what ->
         let done_ =
           match what with
-          | Pause -> Session.pause session
-          | Resume -> Session.resume session
-          | Seek span -> Session.seek session span
+          | Pause -> session.pause ()
+          | Resume -> session.resume ()
+          | Seek span -> session.seek span
           | Stop -> Ok ()
         in
-        Result.fold ~ok:go
-          ~error:(fun e -> Error (Session.error_to_string e))
-          done_
+        Result.bind done_ go
     | `Tick -> (
-        match Session.state session with
-        | Error e -> Error (Session.error_to_string e)
+        match session.state () with
+        | Error _ as e -> e
         | Ok (Failed why) -> Error why
         | Ok (Playing { position; duration; paused }) ->
             last := Some position;
@@ -186,7 +219,7 @@ let follow t device session =
 (* Plays the file at [path] on [device] from [start], then gives [ended] where
    it stopped, or [None]. *)
 let start t device ~path ~start ~ended =
-  if not (is_on t) then (
+  if not (is_on t || is_asking t) then (
     let rec drain () =
       match Eio.Stream.take_nonblocking t.asks with
       | Some _ -> drain ()
@@ -198,17 +231,7 @@ let start t device ~path ~start ~ended =
     App.fork (fun () ->
         let played =
           Result.bind (keys t device) (fun keys ->
-              Eio.Switch.run @@ fun sw ->
-              match Share.start ~sw ~net:t.net Eio.Path.(t.fs / path) with
-              | Error (`Share_unreadable why) -> Error why
-              | Ok url -> (
-                  match
-                    Session.play ~net:t.net ~mono_clock:t.mono_clock
-                      ~now:Ptime_clock.now device keys ~url ~start
-                      (fun session -> follow t device session)
-                  with
-                  | Ok said -> said
-                  | Error e -> Error (Session.error_to_string e)))
+              t.sender.play device keys ~path ~start (follow t device))
         in
         match played with
         | Ok at ->

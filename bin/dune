@@ -3,18 +3,10 @@
  (libraries
   guitype
   media
-  subtitles
-  unix
   airplay
   share
+  kino_screens
   eio
   eio_main
-  logs
-  eio.unix
-  mtime
-  ptime
   ptime.clock.os
-  mirage-crypto-rng.unix
-  ipaddr)
- (preprocess
-  (pps ppx_guitype)))
+  mirage-crypto-rng.unix))

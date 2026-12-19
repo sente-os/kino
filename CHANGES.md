@@ -1,5 +1,18 @@
 # Changes
 
+## 0.1.1 (2026-12-19)
+
+A film starts again where it was left.
+
+### Fixed
+
+- A film starts again where it was left, as it was always said to.
+- The controls over the picture go though the film was slow to open.
+- Play on a film that could not be played tries again.
+- Subtitles that cannot be read are said not to be.
+- Pressing the track of a film that does not say its length no longer starts it
+  again.
+
 ## 0.1.0 (2026-12-16)
 
 First public release.
@@ -8,7 +21,6 @@ First public release.
 
 - Films played in a window or on the full screen, with controls over the
   picture or, as MediaPlayer's, under it.
-- A film sent to an Apple TV over AirPlay, paired once by the PIN it shows.
 - A film's audio and video track, and its subtitles, chosen from the Playback
   menu.
 - Subtitles shown over the picture: a film's own text subtitles, in a Matroska

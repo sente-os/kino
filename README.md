@@ -1,19 +1,22 @@
 # Kino
 
-A film player for [Haiku](https://www.haiku-os.org) and [air/OS](https://airos.works).
-Drop a film in, and it plays. Send it to your Apple TV, and the window becomes its remote.
+**A video player for [Haiku](https://www.haiku-os.org).**
+
+Kino plays video files, in a window or on the full screen, with embedded or
+external subtitles and a choice of audio and video tracks. Its controls float
+over the picture or sit below it, and it remembers where each film was left.
 
 [![ci](https://img.shields.io/github/actions/workflow/status/sente-os/kino/ci.yml?branch=main&label=ci)](https://github.com/sente-os/kino/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/sente-os/kino?label=release)](https://github.com/sente-os/kino/releases)
 [![licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
-![Haiku and air/OS](https://img.shields.io/badge/for-Haiku%20%C2%B7%20air%2FOS-f2cb5c)
+![For Haiku](https://img.shields.io/badge/for-Haiku-f2cb5c)
 
 <p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/kino/screenshot-1.png" width="820" alt="Kino playing Big Buck Bunny, its controls under the picture"></p>
 
 ## Features
 
 - **Controls your way**: floating over the picture, or under it as MediaPlayer's are.
-- **Apple TV**: a film sent over AirPlay, from where it was, paired once by the PIN the Apple TV shows.
+- **Where you left it**: a film starts again from there.
 - **Subtitles**: those inside a Matroska or MP4 file, or a SubRip, WebVTT or ASS file beside it, named as the film is: `Film.en.srt`.
 - **Tracks**: the film's audio and video, chosen from the Playback menu.
 
@@ -28,7 +31,7 @@ pkgman add-repo https://pkg.getsente.io/haiku/x86_64
 pkgman install kino
 ```
 
-On air/OS, 64-bit ARM:
+On [air/OS](https://airos.works), 64-bit ARM:
 
 ```sh
 pkgman add-repo https://pkg.getsente.io/airos/arm64

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Kino is in OCaml: a film player for Haiku and air/OS, on guitype, which also
+Kino is in OCaml: a film player for Haiku, on guitype, which also
 sends a film to an Apple TV over AirPlay.
 
 ## Commands
@@ -28,12 +28,16 @@ films/         what is kept of the films seen, without the system
 subtitles/     subtitles, read in OCaml, as the Media Kit leaves them out:
                from a film's Matroska or MP4 file, or from SubRip, WebVTT
                and ASS files beside it
-bin/           the program: its window, its bar and classic controls, its
-               subtitles (subtitle.ml), and AirPlay's part in it (cast.ml)
+screens/       its window: its bar and classic controls, its subtitles
+               (subtitle.ml), and AirPlay's part in it (cast.ml); given the
+               player, what reaches the devices, the clock and the settings
+               folder
+bin/           the program: the window, on this computer
 bin/airplay/   airplay, a terminal program: find, pair and play, as the
                window does
 test/          tests of airplay/, films/ and subtitles/, the pairing's against values
-               worked out apart, in Python (vectors.ml)
+               worked out apart, in Python (vectors.ml); test_screens.ml uses the
+               window with no display, player or device
 package/       its package's recipe, for air/OS and Haiku
 ```
 
