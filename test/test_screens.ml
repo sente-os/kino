@@ -809,9 +809,11 @@ let no_length =
 
 let unread =
   test "subtitles that cannot be read are told of" (fun t ->
-      Sys.mkdir (Filename.concat t.films "Film.en.srt") 0o755;
+      let path = Filename.concat t.films "Film.en.srt" in
+      write path "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
       plays t "Film.avi";
       shows t "- English\n";
+      Sys.remove path;
       Headless.select t.screen "English";
       shows t "The subtitles could not be read. ";
       Headless.press t.screen "OK";
