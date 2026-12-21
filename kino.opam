@@ -9,8 +9,8 @@ bug-reports: "https://github.com/sente-os/kino/issues"
 depends: [
   "dune" {>= "3.19"}
   "ocaml" {>= "5.5"}
-  "guitype" {>= "0.7.0" & < "0.8.0"}
-  "ppx_guitype" {>= "0.7.0" & < "0.8.0"}
+  "guitype" {>= "0.8.0" & < "0.9.0"}
+  "ppx_guitype" {>= "0.8.0" & < "0.9.0"}
   "mlx" {>= "0.12"}
   "eio" {>= "1.5"}
   "eio_main" {>= "1.5"}
