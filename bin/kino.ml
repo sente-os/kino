@@ -30,6 +30,13 @@ let sender ~net ~mono_clock ~fs : Cast.sender =
             |> said |> Result.join);
   }
 
+let system_folder which =
+  match Files.folder which with
+  | Ok path -> path
+  | Error e ->
+      prerr_endline (Files.error_to_string e);
+      exit 1
+
 let () =
   Log.setup ();
   Eio_main.run @@ fun env ->
@@ -64,5 +71,5 @@ let () =
         ~language_name:Media.Language.name
         ~sender:(sender ~net:(Eio.Stdenv.net env) ~mono_clock ~fs)
         ~mono_clock
-        ~settings:Eio.Path.(fs / Files.folder Settings)
+        ~settings:Eio.Path.(fs / system_folder Settings)
         ())
