@@ -46,7 +46,7 @@ let () =
     ~about:
       {
         name = "Kino";
-        version = "0.1.1";
+        version = Version.number;
         description = "Plays films and other video files.";
         maker = "Sente";
         since = 2026;

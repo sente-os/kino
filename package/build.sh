@@ -1,5 +1,5 @@
 #!/bin/bash
-NAME=kino VERSION=0.1.2 REVISION=1
+NAME=kino VERSION=0.1.3 REVISION=1
 SUMMARY="A video player"
 DESCRIPTION="Plays video files in a window or on the full screen, with subtitles \
 and a choice of audio and video tracks, and remembers where you left each."
