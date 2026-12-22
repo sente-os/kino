@@ -3,9 +3,8 @@ NAME=kino VERSION=0.1.3 REVISION=1
 SUMMARY="A video player"
 DESCRIPTION="Plays video files in a window or on the full screen, with subtitles \
 and a choice of audio and video tracks, and remembers where you left each."
-CATEGORIES="video"
 LICENSE="MIT" COPYRIGHT="2026 Sente"
-HOMEPAGE="https://getsente.io"
+HOMEPAGE="https://github.com/sente-os/kino https://getsente.io"
 . "$(dirname "$0")/../lib.sh"
 
 # Run from sente-os/packages, which has lib.sh: this folder is its
