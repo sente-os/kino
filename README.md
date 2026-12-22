@@ -2,25 +2,24 @@
 
 **A video player for [Haiku](https://www.haiku-os.org).**
 
-Kino plays video files, in a window or on the full screen, with embedded or
-external subtitles and a choice of audio and video tracks. Its controls float
-over the picture or sit below it, and it remembers where each film was left.
+Kino gives the whole window to the film. Its controls float over the picture and
+disappear while you watch. Stop halfway, and next time the film starts where you
+left it.
 
 [![ci](https://img.shields.io/github/actions/workflow/status/sente-os/kino/ci.yml?branch=main&label=ci)](https://github.com/sente-os/kino/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/sente-os/kino?label=release)](https://github.com/sente-os/kino/releases)
 [![licence](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 ![For Haiku](https://img.shields.io/badge/for-Haiku-f2cb5c)
 
-<p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/kino/screenshot-1.png" width="820" alt="Kino playing Big Buck Bunny, its controls under the picture"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/kino/screenshot-2.png" width="820" alt="Kino playing Big Buck Bunny, its controls floating over the picture"></p>
 
 ## Features
 
-- **Controls your way**: floating over the picture, or under it as MediaPlayer's are.
-- **Where you left it**: a film starts again from there.
-- **Subtitles**: those inside a Matroska or MP4 file, or a SubRip, WebVTT or ASS file beside it, named as the film is: `Film.en.srt`.
-- **Tracks**: the film's audio and video, chosen from the Playback menu.
+- **Controls where you want them**: over the picture, or always in sight below it.
+- **Subtitles find their film**: save them beside it under the same name, as `Film.en.srt`, and Kino picks them up. SubRip, WebVTT and ASS files work, and so do text subtitles inside MKV and MP4 films.
+- **Your language**: where a film has several, choose the one you hear and the one you read.
 
-<p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/kino/screenshot-2.png" width="820" alt="Kino playing Big Buck Bunny, its controls floating over the picture"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/sente-os/packages/main/registry/kino/screenshot-1.png" width="820" alt="Kino playing Big Buck Bunny, its controls under the picture"></p>
 
 ## Install
 
