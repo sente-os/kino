@@ -9,7 +9,30 @@ permissions:
   contents: read
 
 jobs:
+  # Whether the change is to more than documents: one to them alone builds
+  # and checks nothing.
+  changes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changed.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if ! files=$(git diff --name-only "$BASE...HEAD") \
+            || grep -qvE '(^|/)[^/]*\.md$|^LICENSE$' <<< "$files"
+          then code=true; else code=false; fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -27,6 +50,19 @@ jobs:
       - run: make test OPAM="opam exec --"
 
   haiku:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     uses: sente-os/packages/.github/workflows/build.yml@main
     with:
       app: kino
+
+  # The one check GitHub requires: it passes when every job above passed or
+  # was skipped, as all are for a change to documents alone.
+  check:
+    if: always()
+    needs: [changes, test, haiku]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
