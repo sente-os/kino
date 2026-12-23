@@ -123,38 +123,6 @@ let double ink ~x ~y ~size ~forward =
     triangle ink ~x:(x +. step) ~y ~size ~forward;
   ]
 
-let speaker ink ~volume ({ left; top; right; bottom } : Drawing.rect) =
-  let at (x, y) : Drawing.point =
-    { x = left +. (x *. (right -. left)); y = top +. (y *. (bottom -. top)) }
-  in
-  let line points : Drawing.path =
-    match List.map at points with
-    | [] -> []
-    | first :: rest ->
-        Drawing.Move_to first :: List.map (fun p -> Drawing.Line_to p) rest
-  in
-  let cone =
-    Drawing.polygon
-      (List.map at
-         [
-           (0.06, 0.36);
-           (0.22, 0.36);
-           (0.46, 0.14);
-           (0.46, 0.86);
-           (0.22, 0.64);
-           (0.06, 0.64);
-         ])
-  in
-  let near = line [ (0.6, 0.34); (0.744, 0.5); (0.6, 0.66) ] in
-  let far = line [ (0.72, 0.2); (0.94, 0.5); (0.72, 0.8) ] in
-  let waves =
-    if Float.compare volume 0. <= 0 then
-      line [ (0.6, 0.36); (0.9, 0.64) ] @ line [ (0.9, 0.36); (0.6, 0.64) ]
-    else if Float.compare volume 0.5 < 0 then near
-    else near @ far
-  in
-  [ Drawing.fill ink cone; Drawing.stroke ink ~width:1.5 waves ]
-
 (* AirPlay's: a screen, and a triangle rising into it from below. *)
 let airplay ink ~x ~y ~size =
   let w = size *. 1.2 and h = size *. 0.8 in
@@ -267,13 +235,12 @@ let draw ({ em; _ } as size : Drawing.size) b =
         Drawing.fill panel (Drawing.rounded ~radius frame);
         Drawing.stroke edge ~width:1. (Drawing.rounded ~radius frame);
       ];
-      speaker white ~volume:b.volume
-        {
-          left = speaker_rect.left +. (0.15 *. em);
-          right = speaker_rect.right -. (0.15 *. em);
-          top = upper -. (0.65 *. em);
-          bottom = upper +. (0.65 *. em);
-        };
+      [
+        Guitype.Sign.draw
+          (Guitype.Sign.loudspeaker b.volume)
+          white
+          (around ~x:(frame.left +. (1.7 *. em)) ~y:upper ~em ~wide:1.6);
+      ];
       track l.sound ~y:upper ~f:b.volume ~knob:(fun x ->
           Drawing.fill white
             (Drawing.circle { x; y = upper } ~radius:(Float.round (em *. 0.42))));
