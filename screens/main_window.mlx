@@ -634,9 +634,11 @@ let make ~player ~language_name ~sender ~mono_clock ~settings () =
           tip = "Mute";
           draw =
             (fun f ->
-              Bar.speaker Classic.ink
-                ~volume:(R.untrack (fun () -> R.get volume))
-                (Classic.raised f));
+              [
+                Sign.draw
+                  (Sign.loudspeaker (R.untrack (fun () -> R.get volume)))
+                  Classic.ink (Classic.raised f);
+              ]);
         };
       ];
     ]

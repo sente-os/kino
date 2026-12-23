@@ -1,13 +1,24 @@
 # Changes
 
-## 0.1.4 (2026-12-22)
+## 0.1.5 (2026-12-23)
 
-Its package links to its source.
+Kino can be quit while a menu is open.
 
 ### Changed
 
-- The package names its repository on GitHub as its homepage first, which
-  HaikuDepot links to, and getsente.io second.
+- The loudspeaker is drawn as in the other apps.
+
+### Fixed
+
+- Kino can be quit while one of its menus is open. It could crash.
+
+## 0.1.4 (2026-12-22)
+
+Its link in HaikuDepot opens its source on GitHub.
+
+### Changed
+
+- Kino's link in HaikuDepot opens its page on GitHub, where its source is.
 
 ## 0.1.3 (2026-12-21)
 
@@ -21,7 +32,7 @@ A film opened while Kino runs brings it to the front.
 
 ## 0.1.2 (2026-12-21)
 
-Text sits where it should, and a system with no folder for settings is told of.
+Text stands in the middle of buttons and fields, whatever its font.
 
 ### Fixed
 
