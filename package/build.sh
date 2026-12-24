@@ -1,8 +1,8 @@
 #!/bin/bash
 NAME=kino VERSION=0.1.5 REVISION=1
 SUMMARY="A video player"
-DESCRIPTION="Plays video files in a window or on the full screen, with subtitles \
-and a choice of audio and video tracks, and remembers where you left each."
+DESCRIPTION="Kino brings the feel of a cinema to your desktop. It is a \
+lightweight, elegant player with nothing to distract you."
 LICENSE="MIT" COPYRIGHT="2026 Sente"
 HOMEPAGE="https://github.com/sente-os/kino https://getsente.io"
 . "$(dirname "$0")/../lib.sh"

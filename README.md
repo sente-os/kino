@@ -2,9 +2,8 @@
 
 **A video player for [Haiku](https://www.haiku-os.org).**
 
-Kino gives the whole window to the film. Its controls float over the picture and
-disappear while you watch. Stop halfway, and next time the film starts where you
-left it.
+Kino brings the feel of a cinema to your desktop. It is a lightweight, elegant
+player with nothing to distract you.
 
 [![ci](https://img.shields.io/github/actions/workflow/status/sente-os/kino/ci.yml?branch=main&label=ci)](https://github.com/sente-os/kino/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/sente-os/kino?label=release)](https://github.com/sente-os/kino/releases)
@@ -15,6 +14,7 @@ left it.
 
 ## Features
 
+- **Carry on where you stopped**: stop halfway, and next time the film starts where you left it.
 - **Controls where you want them**: over the picture, or always in sight below it.
 - **Subtitles find their film**: save them beside it under the same name, as `Film.en.srt`, and Kino picks them up. SubRip, WebVTT and ASS files work, and so do text subtitles inside MKV and MP4 films.
 - **Your language**: where a film has several, choose the one you hear and the one you read.
