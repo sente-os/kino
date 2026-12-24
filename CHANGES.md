@@ -1,12 +1,14 @@
 # Changes
 
-## 0.1.5 (2026-12-23)
+## 0.1.5 (2026-12-24)
 
 Kino can be quit while a menu is open.
 
 ### Changed
 
 - The loudspeaker is drawn as in the other apps.
+- Its description in Bento and HaikuDepot is the one on its page at
+  getsente.io.
 
 ### Fixed
 
